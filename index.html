@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cam Vision">
+<meta name="description" content="Câmeras com detecção em tempo real">
+<title>Cam Vision</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: #0b0d10; color: #e8edf2;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+  }
+  body { min-height: 100dvh; }
+
+  /* ---------------------------------------------------------- marca */
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark {
+    width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto;
+    background: #11161d; border: 1px solid #232d38; display: grid; place-items: center;
+  }
+  .brand .mark svg { width: 20px; height: 20px; display: block; }
+  .brand b { font-size: 17px; letter-spacing: .2px; font-weight: 650; }
+  .brand span { display: block; font-size: 11.5px; color: #7b8794; letter-spacing: .04em; }
+
+  /* ---------------------------------------------------------- boot */
+  #boot {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+    background: radial-gradient(120% 80% at 50% 0%, #131a23 0%, #0b0d10 62%);
+    transition: opacity .25s ease;
+  }
+  #boot.gone { opacity: 0; pointer-events: none; }
+  .ring {
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 3px solid #1d2733; border-top-color: #3d8bff;
+    animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #boot p { margin: 0; color: #8b97a3; font-size: 13.5px; }
+  .pulse { display: inline-flex; align-items: center; gap: 7px; }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #3ddc84;
+    box-shadow: 0 0 0 0 rgba(61,220,132,.55); animation: beat 1.8s infinite;
+  }
+  @keyframes beat {
+    0% { box-shadow: 0 0 0 0 rgba(61,220,132,.5); }
+    70% { box-shadow: 0 0 0 8px rgba(61,220,132,0); }
+    100% { box-shadow: 0 0 0 0 rgba(61,220,132,0); }
+  }
+
+  /* ---------------------------------------------------------- overlays */
+  #fail, #pair {
+    position: fixed; inset: 0; z-index: 25; display: none;
+    align-items: center; justify-content: center;
+    padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+    background: radial-gradient(120% 80% at 50% 0%, #141b24 0%, #0b0d10 62%);
+  }
+  #fail.on, #pair.on { display: flex; }
+  .card {
+    width: 100%; max-width: 380px; text-align: center;
+    background: #11161d; border: 1px solid #222c37; border-radius: 18px;
+    padding: 26px 22px 22px;
+  }
+  .card .icon {
+    width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 14px;
+    background: #182029; border: 1px solid #253140; display: grid; place-items: center;
+  }
+  .card h1 { margin: 0 0 6px; font-size: 17.5px; font-weight: 650; }
+  .card p { margin: 0 0 18px; color: #8b97a3; font-size: 13.5px; }
+  .btn {
+    width: 100%; padding: 12px 16px; border-radius: 12px; border: 0;
+    background: #3d8bff; color: #fff; font: inherit; font-weight: 600;
+    cursor: pointer; transition: filter .15s;
+  }
+  .btn:active { filter: brightness(.88); }
+  .btn.ghost {
+    margin-top: 9px; background: transparent; color: #8b97a3;
+    border: 1px solid #222c37; font-weight: 500;
+  }
+  .manual { display: none; margin-top: 12px; gap: 8px; }
+  .manual.on { display: flex; }
+  .manual input {
+    flex: 1; min-width: 0; padding: 11px 12px; border-radius: 10px;
+    background: #0b0d10; border: 1px solid #222c37; color: #e8edf2; font: inherit;
+  }
+
+  /* código de acesso */
+  #code {
+    width: 100%; padding: 14px 12px; margin-bottom: 12px; border-radius: 12px;
+    background: #0b0d10; border: 1px solid #2a3644; color: #e8edf2;
+    font: 600 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .16em; text-align: center; text-transform: none;
+  }
+  #code:focus { outline: 0; border-color: #3d8bff; box-shadow: 0 0 0 3px #3d8bff22; }
+  .err { margin: 12px 0 0; font-size: 12.5px; color: #ff7b84; min-height: 18px; }
+
+  /* ---------------------------------------------------------- video */
+  #view {
+    position: fixed; inset: 0; z-index: 10;
+    width: 100%; height: 100%; border: 0; background: #000;
+    opacity: 0; transition: opacity .3s ease;
+  }
+  #view.on { opacity: 1; }
+
+  #chip {
+    position: fixed; z-index: 20; right: calc(10px + env(safe-area-inset-right));
+    top: calc(10px + env(safe-area-inset-top));
+    display: none; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px;
+    background: rgba(11,13,16,.55); border: 1px solid rgba(255,255,255,.08);
+    color: #c9d4df; font-size: 11.5px; backdrop-filter: blur(8px);
+    opacity: .35; transition: opacity .2s;
+  }
+  #chip.on { display: flex; }
+  #chip:active { opacity: .9; }
+</style>
+</head>
+<body>
+
+<iframe id="view" title="Câmeras" allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
+        allowfullscreen playsinline></iframe>
+
+<div id="chip" role="button" aria-label="Recarregar">
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+       stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+  <span>ao vivo</span>
+</div>
+
+<div id="boot">
+  <div class="brand">
+    <span class="mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#3d8bff" stroke-width="2" stroke-linecap="round">
+        <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/>
+      </svg>
+    </span>
+    <span><b>Cam Vision</b><span>detecção em tempo real</span></span>
+  </div>
+  <div class="ring"></div>
+  <p class="pulse"><span class="dot"></span><span id="boot-text">conectando à câmera…</span></p>
+</div>
+
+<div id="pair">
+  <div class="card">
+    <div class="icon">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7b8794" stroke-width="2"
+           stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/>
+        <path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    </div>
+    <h1>Acesso</h1>
+    <p>Digite o código que você recebeu para ver as câmeras.</p>
+    <input id="code" inputmode="text" autocomplete="off" autocapitalize="off"
+           spellcheck="false" placeholder="código de acesso" enterkeyhint="go">
+    <button class="btn" id="enter">Entrar</button>
+    <p class="err" id="pair-err"></p>
+  </div>
+</div>
+
+<div id="fail">
+  <div class="card">
+    <div class="icon">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7b8794" stroke-width="2"
+           stroke-linecap="round"><path d="M2 8.8A14 14 0 0 1 22 8.8"/><path d="M5.5 12.6a9.5 9.5 0 0 1 13 0"/>
+        <path d="M9 16.4a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></svg>
+    </div>
+    <h1>Sem conexão com a câmera</h1>
+    <p id="fail-text">Verifique se o computador que transmite está ligado e conectado.</p>
+    <button class="btn" id="retry">Tentar novamente</button>
+    <button class="btn ghost" id="forget">Usar outro código</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const KEY = 'cv_code';
+
+  const boot   = document.getElementById('boot');
+  const bootTx = document.getElementById('boot-text');
+  const fail   = document.getElementById('fail');
+  const failTx = document.getElementById('fail-text');
+  const pair   = document.getElementById('pair');
+  const pairEr = document.getElementById('pair-err');
+  const codeIn = document.getElementById('code');
+  const frame  = document.getElementById('view');
+  const chip   = document.getElementById('chip');
+
+  let cfg = null;
+  let retryTimer = null;
+  let busy = false;
+
+  const show = (el) => el.classList.add('on');
+  const hide = (el) => el.classList.remove('on');
+
+  function showBoot(text) {
+    if (text) bootTx.textContent = text;
+    boot.classList.remove('gone');
+    hide(fail); hide(pair);
+  }
+
+  function showFail(text) {
+    boot.classList.add('gone');
+    frame.classList.remove('on');
+    hide(chip); hide(pair);
+    if (text) failTx.textContent = text;
+    show(fail);
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(load, 9000);
+  }
+
+  function showPair(msg) {
+    boot.classList.add('gone');
+    frame.classList.remove('on');
+    hide(chip); hide(fail);
+    pairEr.textContent = msg || '';
+    show(pair);
+    setTimeout(() => codeIn.focus(), 60);
+  }
+
+  /* ---------------------------------------------------------------- config */
+  async function fetchCfg() {
+    const res = await fetch('/cam.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('config');
+    const data = await res.json();
+    if (!data || !data.url || !data.view_path) throw new Error('config');
+    return data;
+  }
+
+  /* O código é validado no servidor (CORS liberado só em /api/pair).
+     401 = código errado; erro de rede = servidor offline. */
+  async function checkCode(code) {
+    const base = cfg.url.replace(/\/+$/, '');
+    try {
+      const res = await fetch(base + '/api/pair?k=' + encodeURIComponent(code), {
+        cache: 'no-store',
+      });
+      return { ok: res.ok, status: res.status };
+    } catch (_) {
+      return { ok: false, offline: true };
+    }
+  }
+
+  function openView(code) {
+    const url = new URL(cfg.url.replace(/\/+$/, '') + cfg.view_path);
+    url.searchParams.set('k', code);
+    bootTx.textContent = 'abrindo o vídeo…';
+    frame.src = url.toString();
+    frame.classList.add('on');
+    chip.classList.add('on');
+    setTimeout(() => boot.classList.add('gone'), 700);
+  }
+
+  /* ---------------------------------------------------------------- fluxo */
+  async function load() {
+    if (busy) return;
+    busy = true;
+    clearTimeout(retryTimer);
+    showBoot();
+    try {
+      cfg = await fetchCfg();
+      const saved = localStorage.getItem(KEY);
+      if (saved) {
+        bootTx.textContent = 'validando acesso…';
+        const check = await checkCode(saved);
+        if (check.ok) return openView(saved);
+        if (check.offline) return showFail('O computador que transmite está offline no momento.');
+        localStorage.removeItem(KEY);   // token trocado: pede de novo
+      }
+      showPair('');
+    } catch (_) {
+      showFail('Não foi possível carregar a configuração do app.');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function enter() {
+    const code = codeIn.value.trim();
+    if (!code) { pairEr.textContent = 'digite o código'; return; }
+    if (!cfg) { load(); return; }
+    pairEr.textContent = '';
+    const btn = document.getElementById('enter');
+    btn.disabled = true;
+    btn.textContent = 'verificando…';
+    const check = await checkCode(code);
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+    if (check.ok) {
+      localStorage.setItem(KEY, code);
+      hide(pair);
+      openView(code);
+    } else if (check.offline) {
+      pairEr.textContent = 'servidor offline no momento — tente em instantes';
+    } else {
+      pairEr.textContent = 'código inválido';
+      codeIn.select();
+    }
+  }
+
+  document.getElementById('enter').addEventListener('click', enter);
+  codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
+  document.getElementById('retry').addEventListener('click', load);
+  document.getElementById('forget').addEventListener('click', () => {
+    localStorage.removeItem(KEY);
+    load();
+  });
+  chip.addEventListener('click', load);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && fail.classList.contains('on')) load();
+  });
+  window.addEventListener('online', load);
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  load();
+})();
+</script>
+</body>
+</html>
