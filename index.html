@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-title" content="Cam Vision">
 <meta name="description" content="Câmeras com detecção em tempo real">
 <title>Cam Vision</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="icon" href="/icons/icon-192.png" sizes="192x192">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -229,7 +229,7 @@
 
   /* ---------------------------------------------------------------- config */
   async function fetchCfg() {
-    const res = await fetch('/cam.json?t=' + Date.now(), { cache: 'no-store' });
+    const res = await fetch('cam.json?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('config');
     const data = await res.json();
     if (!data || !data.url || !data.view_path) throw new Error('config');
@@ -322,7 +322,7 @@
   window.addEventListener('online', load);
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   load();
 })();
